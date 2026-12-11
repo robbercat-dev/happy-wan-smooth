@@ -33,6 +33,22 @@ export function getRife(prefer = 'gpu') {
   return rife;
 }
 
+/*
+ * Memory: only one engine is loaded at a time, and each is unloaded as soon as its stage is done.
+ * A worker's memory (OpenCV's heap, onnxruntime's wasm memory) never shrinks while it lives, so
+ * stopping it is the only way to give that memory back; phones kill tabs that grow too big.
+ * Restarting costs a few seconds per video (the model and OpenCV come from the browser cache).
+ */
+export function releaseFlowPool() {
+  flowPool?.terminate();
+  flowPool = null;
+}
+
+export function releaseRife() {
+  rife?.terminate();
+  rife = null;
+}
+
 /** Stops every worker (pending requests reject at once); they are recreated on next use. Also used by Cancel. */
 export function disposeWorkers() {
   flowPool?.terminate();
@@ -78,7 +94,15 @@ async function decodeForAnalysis(clip, report, isCancelled) {
  * the clip info. The 360-px gray frames (the biggest allocation) are released on return.
  * @returns {Promise<{clip, A, info, fix}>}
  */
-export async function analyzeFile(file, { progress, isCancelled = () => false, clip: preOpened } = {}) {
+export async function analyzeFile(file, opts = {}) {
+  try {
+    return await analyzeFileInner(file, opts);
+  } finally {
+    releaseFlowPool(); // smoothing doesn't need it until the final check
+  }
+}
+
+async function analyzeFileInner(file, { progress, isCancelled = () => false, clip: preOpened } = {}) {
   progress?.setStage('analysis', 'decoding');
   // The page probes the file first for its card, so reuse that open clip when it hands one over.
   const clip = preOpened || (await openClip(file));
@@ -219,6 +243,7 @@ export async function smoothClip(analysis, { progress, isCancelled = () => false
   const localFix = { preset: fixPreset, patched: lf.patched, held: lf.held, worst: lf.worst };
 
   progress?.setStage('render', 'loading RIFE');
+  releaseFlowPool();
   const rifeClient = getRife(engine);
   const rifeInfo = await rifeClient.init();
   if (isCancelled()) return { cancelled: true, A, info, backend: rifeInfo.backend };
@@ -244,16 +269,25 @@ export async function smoothClip(analysis, { progress, isCancelled = () => false
       });
     },
   });
+  releaseRife(); // the output check only needs the flow workers
   if (rendered.cancelled) return { cancelled: true, A, info, backend: rifeInfo.backend };
+  // Give the stopped RIFE worker a moment to hand its memory back before the check loads OpenCV,
+  // so the two never overlap (measured: a short spike of both at once otherwise).
+  await new Promise((resolve) => setTimeout(resolve, 500));
 
   progress?.setStage('finish', 'writing MP4');
-  const check = await checkOutput(
-    rendered.blob, A.P,
-    (f, done, total) => progress?.update(f, {
-      framesDone: done, framesTotal: total, detail: 'checking the rendered file',
-    }),
-    isCancelled,
-  );
+  let check;
+  try {
+    check = await checkOutput(
+      rendered.blob, A.P,
+      (f, done, total) => progress?.update(f, {
+        framesDone: done, framesTotal: total, detail: 'checking the rendered file',
+      }),
+      isCancelled,
+    );
+  } finally {
+    releaseFlowPool();
+  }
   if (!check) return { cancelled: true, A, info, backend: rifeInfo.backend };
   progress?.update(1);
   return {

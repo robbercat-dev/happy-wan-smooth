@@ -159,6 +159,11 @@ export class FlowPool {
 
 /** Choose a pool size: flow is the bottleneck, so use up to 3 workers on capable machines. */
 export function defaultFlowPoolSize() {
+  // Each worker holds its own OpenCV heap (~100 MB): phones and low-memory machines get one.
+  const ua = navigator.userAgent || '';
+  const phone = navigator.userAgentData?.mobile || /iPhone|iPad|iPod|Android/i.test(ua) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)); // iPadOS reports a Mac
+  if (phone || (navigator.deviceMemory && navigator.deviceMemory <= 4)) return 1;
   const cores = navigator.hardwareConcurrency || 4;
   return cores >= 8 ? 3 : cores >= 4 ? 2 : 1;
 }

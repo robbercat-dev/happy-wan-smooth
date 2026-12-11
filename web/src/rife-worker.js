@@ -83,7 +83,14 @@ async function createSession() {
       backend = 'wasm';
     }
   }
-  return ort.InferenceSession.create(modelBuffer, { graphOptimizationLevel: 'all', executionProviders: ['wasm'] });
+  // No memory arena / pattern planning: they keep the peak allocation reserved for the session's life.
+  // Without them the CPU path needs far less memory (phones kill tabs that grow too big), at almost no speed cost.
+  return ort.InferenceSession.create(modelBuffer, {
+    graphOptimizationLevel: 'all',
+    executionProviders: ['wasm'],
+    enableCpuMemArena: false,
+    enableMemPattern: false,
+  });
 }
 
 /**
