@@ -39,6 +39,10 @@ A static page with no build step:
 - **OpenCV.js** runs the optical flow in a worker.
 - **onnxruntime-web** runs RIFE 4.9 on WebGPU (or WebAssembly as a fallback).
 
+Use it on the **raw Happy Wan clips, before editing**: in an edited video every shot has its own pattern
+(and a 25 fps export of 24 fps clips adds a repeated frame every second), so there is no single pattern to fix.
+The page says so when it sees one.
+
 Drop one video or several: they queue up, each is analysed on its own, and **Smooth all** runs them in
 order. Every result has a synced before/after player and its own download; **Download all** gives one ZIP.
 Ghost protection (Strong / Light / None) and the AI engine (graphics chip or CPU) are settings next to the

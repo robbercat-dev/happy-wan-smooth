@@ -8,6 +8,53 @@ export function fmtG(x) {
   return String(Number(x.toPrecision(6)));
 }
 
+/**
+ * Plain-language verdict when no stutter pattern was found. "No pattern" is not always "already smooth":
+ * an edited video (many cuts, shots with different patterns, maybe exported at 25 fps) has no single
+ * pattern to fix, and a very short clip has too few frames to read one.
+ * @returns {{kind:'short'|'edited'|'irregular'|'even', chip:string, lead:string, sub:string}}
+ */
+export function noPatternVerdict(A, info = {}) {
+  const cuts = A.breakStats?.cut ?? [...(A.breaks?.values() || [])].filter((r) => r.some((x) => x.startsWith('cut('))).length;
+  const repeats = A.dupPairs || 0;
+  const pairs = Math.max(1, (A.n || 0) - 1);
+  const fps = Math.round(info.fps || 0);
+  const fpsHint = fps === 25
+    ? ' This file is 25 fps: exporting 24 fps clips at 25 fps repeats one frame every second, so export at 24 fps.'
+    : fps && fps !== 24 ? ' Export the edit at the original clips\' frame rate (24 fps for Happy Wan).' : '';
+  if ((A.n || 0) < 48) {
+    return {
+      kind: 'short',
+      chip: 'too short to read',
+      lead: 'This clip is too short to read the stutter pattern (it needs about 2 seconds).',
+      sub: 'Try the original, untrimmed clip.',
+    };
+  }
+  if (cuts >= 3) {
+    return {
+      kind: 'edited',
+      chip: 'edited video',
+      lead: `This looks like an edited video (${cuts} cuts), so no single stutter pattern runs through it. ` +
+        'Smoothing it here would only re-encode it.',
+      sub: 'This tool fixes raw Happy Wan clips: smooth each original clip first, then edit.' + fpsHint,
+    };
+  }
+  if (repeats / pairs >= 0.02) {
+    return {
+      kind: 'irregular',
+      chip: 'no steady pattern',
+      lead: `Repeated frames found (${repeats}), but not in a steady pattern, so they can't be re-timed safely.`,
+      sub: 'If this is an edit, smooth the original clips first, then edit.' + fpsHint,
+    };
+  }
+  return {
+    kind: 'even',
+    chip: 'already smooth',
+    lead: 'No stutter pattern found: the frames look evenly spaced.',
+    sub: 'Smoothing would only re-encode this clip. The timing would not change.',
+  };
+}
+
 const f3 = (x) => x.toFixed(3);
 const f2 = (x) => x.toFixed(2);
 

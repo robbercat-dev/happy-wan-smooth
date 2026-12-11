@@ -543,6 +543,11 @@ def main():
         else:
             log(f"pattern: no broken cadence found ({A['dup_pairs']} exact repeated frames, no period with a "
                 f"motion-free step)")
+            cuts = sum(1 for why in A["breaks"].values() if any(w.startswith("cut(") for w in why))
+            if cuts >= 3:   # an edit: every shot has its own pattern, so none runs through the whole video
+                log(f"hint   : this looks like an edited video ({cuts} cuts). Smooth each original clip first, "
+                    f"then edit" + (", and export at 24 fps (25 fps repeats a frame every second)"
+                                    if round(info["fps"]) == 25 else ""))
         log(f"breaks : {len(A['breaks'])} pairs never interpolated:")
         for i, why in sorted(A["breaks"].items()):
             log(f"         {i}|{i + 1}  t={(i + 1) / info['fps']:.3f}s  {', '.join(why)}")

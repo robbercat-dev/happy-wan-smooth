@@ -2,7 +2,7 @@
 // analysed by itself as soon as it is added, one at a time. Steps 2-6 show the video selected in the
 // queue: its analysis, the smoothing run, before/after and its download. "Smooth all" runs the
 // queue in order; "Download all" bundles every result into one ZIP. Nothing leaves the device.
-import { formatCheck, formatDiagnosis, fmtG } from './analysis/report.js';
+import { formatCheck, formatDiagnosis, fmtG, noPatternVerdict } from './analysis/report.js';
 import { makePlan } from './analysis/plan.js';
 import { ProgressTracker, formatDuration } from './progress.js';
 import { analyzeFile, disposeWorkers, getRife, localFixCounts, smoothClip } from './pipeline.js';
@@ -250,7 +250,7 @@ function statusOf(item) {
     case 'new': return ['waiting', ''];
     case 'analyzing': return [`analyzing ${item.pct}%`, 'busy'];
     case 'ready': return ['stutter found', 'ready'];
-    case 'clean': return ['already smooth', ''];
+    case 'clean': return [item.analysis ? noPatternVerdict(item.analysis.A, item.info).chip : 'already smooth', ''];
     case 'queued': return ['in line', 'busy'];
     case 'smoothing': return [`smoothing ${item.pct}%`, 'busy'];
     case 'done': return ['✓ smoothed', 'done'];
@@ -692,10 +692,8 @@ function showAnalysis({ A, info }) {
 
 function plainSummary(A, info) {
   if (!A.pattern) {
-    return {
-      lead: 'No broken cadence found: the frames are already evenly spaced.',
-      sub: 'Smoothing would only re-encode this clip. The timing would not change.',
-    };
+    const v = noPatternVerdict(A, info);
+    return { lead: v.lead, sub: v.sub };
   }
   const P = A.pattern.period;
   const m = A.kept.length;
