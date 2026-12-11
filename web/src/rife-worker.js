@@ -42,7 +42,11 @@ async function init(modelUrl, prefer = 'gpu') {
     ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1))
     : 1;
   ort.env.logLevel = 'error';
-  modelBuffer = new Uint8Array(await (await fetch(modelUrl, { cache: 'force-cache' })).arrayBuffer());
+  // No Referer: Hugging Face rejects some hosts (e.g. *.workers.dev previews) by referrer, and it doesn't need to
+  // know which page the visitor is on.
+  const res = await fetch(modelUrl, { cache: 'force-cache', referrerPolicy: 'no-referrer' });
+  if (!res.ok) throw new Error(`Could not download the AI model (HTTP ${res.status}).`);
+  modelBuffer = new Uint8Array(await res.arrayBuffer());
   backend = prefer === 'cpu' ? 'wasm' : await pickBackend();
   session = await createSession();
   // Warm-up: compiles the WebGPU shaders (seconds on the first run) and proves the backend works.
