@@ -1,0 +1,5 @@
+# Python 3.9+. Also needs ffmpeg and ffprobe on PATH (brew install ffmpeg / apt install ffmpeg).
+# RIFE (rife-ncnn-vulkan, MIT) is downloaded automatically on first run (~440 MB zip, macOS/Linux).
+# Tested with Python 3.11, numpy 2.4, opencv-python 5.1.
+numpy>=1.24
+opencv-python>=4.8
