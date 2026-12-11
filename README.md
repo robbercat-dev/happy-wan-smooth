@@ -41,9 +41,12 @@ A static page with no build step:
 
 Drop one video or several: they queue up, each is analysed on its own, and **Smooth all** runs them in
 order. Every result has a synced before/after player and its own download; **Download all** gives one ZIP.
-Ghost protection (Strong / Light / Off) is a setting next to the Smooth button.
+Ghost protection (Strong / Light / None) and the AI engine (graphics chip or CPU) are settings next to the
+Smooth button.
 
-Best in desktop Chrome or Edge. Recent Safari also works.
+Best in desktop Chrome or Edge. Recent Safari also works. **Use a laptop or desktop computer:** the AI needs
+more memory than phones give a web page, so on phones the page usually reloads itself in the middle of
+smoothing (the page shows a notice there).
 
 Run it locally (the page needs cross-origin isolation headers, which `serve.py` sets):
 

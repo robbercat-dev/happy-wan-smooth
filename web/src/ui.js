@@ -8,6 +8,7 @@ import { ProgressTracker, formatDuration } from './progress.js';
 import { analyzeFile, disposeWorkers, getRife, localFixCounts, smoothClip } from './pipeline.js';
 import { openClip } from './decode.js';
 import { makeZip } from './zip.js';
+import { isPhone } from './flow.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -98,6 +99,9 @@ function resetProgress() {
   els.elapsed.textContent = 'elapsed 0:00';
   els.eta.textContent = 'time left --:--';
 }
+
+// Phones run out of memory during smoothing (the tab reloads): say so up front.
+if (isPhone()) $('phone-note').hidden = false;
 
 // ---------------------------------------------------------------- speed note (plain words)
 /** kind: the backend actually used ('webgpu' | 'wasm'), or null to describe the current choice. */
