@@ -3,6 +3,12 @@
 
 /** Analysis width in px: every frame is scaled to this width for the whole diagnosis. */
 export const ANALYSIS_W = 360;
+/**
+ * Memory budget for the analysis pass, which keeps every frame as 360-px gray (aw * ah bytes each).
+ * Above it a phone or small laptop tab can run out of memory, so longer clips are refused with a hint
+ * (cut the clip, or use the Python version). 600 MB is about 1:50 of 9:16 720p video at 24 fps.
+ */
+export const MAX_ANALYSIS_BYTES = 600 * 1024 * 1024;
 
 /** Mean |diff| (0..255 gray) below which two frames count as identical.
  *  Repeats measure <0.6 from encoder noise, real new frames >2.9. */

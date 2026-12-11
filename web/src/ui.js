@@ -291,7 +291,8 @@ function fillItemStatus(li, item) {
   const chip = li.querySelector('.qstatus');
   chip.textContent = text;
   chip.dataset.k = kind;
-  li.querySelector('.qmeta').textContent = item.status === 'failed' ? 'could not read this video' : metaOf(item);
+  li.querySelector('.qmeta').textContent = item.status !== 'failed' ? metaOf(item)
+    : item.error?.code === 'too-long' ? 'too long for the browser version' : 'could not read this video';
   const busy = item.status === 'analyzing' || item.status === 'smoothing';
   li.querySelector('.qbar').style.width = busy ? `${item.pct}%` : '0%';
 }
@@ -335,7 +336,7 @@ function removeItem(id) {
   const k = items.findIndex((i) => i.id === id);
   if (k < 0) return;
   const item = items[k];
-  if (job?.item === item) job.cancelled = true;
+  if (job?.item === item) stopJob();
   items.splice(k, 1);
   if (batch) batch.ids = batch.ids.filter((x) => x !== id);
   if (selectedId === id) selectedId = (items[k] || items[k - 1] || null)?.id ?? null;
@@ -344,8 +345,15 @@ function removeItem(id) {
   for (const url of [item.beforeUrl, item.afterUrl, item.thumb]) if (url) URL.revokeObjectURL(url);
 }
 
+/** Cancel the running job now: stopping the workers makes whatever it awaits (even the model download) fail at once. */
+function stopJob() {
+  if (!job || job.cancelled) return;
+  job.cancelled = true;
+  disposeWorkers(); // recreated on next use
+}
+
 function clearAll() {
-  if (job) job.cancelled = true;
+  stopJob();
   batch = null;
   for (const item of items.splice(0)) {
     for (const url of [item.beforeUrl, item.afterUrl, item.thumb]) if (url) URL.revokeObjectURL(url);
@@ -543,8 +551,8 @@ els.cancel.addEventListener('click', () => {
   }
   batch = null;
   if (job?.kind === 'smooth') {
-    job.cancelled = true;
     els.stageDetail.textContent = 'Cancelling…';
+    stopJob();
   }
   updateControls();
 });
@@ -626,7 +634,7 @@ function renderSelected() {
     els.analyzeDetail.textContent = `Analyzing… ${item.pct}%`;
   } else if (item.status === 'failed') {
     setStep('analyze', 'active', 'failed');
-    els.analyzeSummary.textContent = 'This video could not be read.';
+    els.analyzeSummary.textContent = item.error?.code === 'too-long' ? 'This video is too long.' : 'This video could not be read.';
     els.analyzeDetail.textContent = String(item.error?.message || item.error || '');
   } else if (item.analysis) {
     setStep('analyze', 'done', 'done');
@@ -789,13 +797,18 @@ function showResult(item) {
 
 /** 'Smooth: even motion, 8 held frames left' */
 function plainCheck(check) {
+  const held = check.dups;
+  if (!check.windows) {
+    // too short, too still, or every window crosses a cut: nothing to measure, so no verdict
+    return `Result: smoothed, but the motion check could not measure this clip (too short or too still), ` +
+      `${held} still frame${held === 1 ? '' : 's'} left`;
+  }
   const n = check.profile.length;
   let word = 'even motion';
   if (n) {
     const dev = Math.max(...check.profile.map((v) => Math.abs(v - 1 / n)));
     word = dev <= 0.08 ? 'even motion' : dev <= 0.15 ? 'motion almost even' : 'motion still uneven';
   }
-  const held = check.dups;
   return `Result: ${word}, ${held} still frame${held === 1 ? '' : 's'} left`;
 }
 

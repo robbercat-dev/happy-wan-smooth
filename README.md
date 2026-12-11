@@ -60,7 +60,8 @@ The RIFE model (21.5 MB) loads from Hugging Face at a pinned revision. See `web/
 
 Needs Python 3.9+, `ffmpeg` and `ffprobe` on PATH. On first run it downloads
 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) (RIFE v4.6). The build runs on the GPU through Vulkan
-(MoltenVK on macOS). macOS and Linux are supported; on Windows, pass `--rife-dir`.
+(MoltenVK on macOS). macOS and Linux are supported. Windows is untested: download the Windows build of
+rife-ncnn-vulkan yourself, unzip it and pass its folder with `--rife-dir`.
 
 Install ffmpeg first if you don't have it (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on
 Debian/Ubuntu). Then install the Python packages in a virtual environment, so they stay separate from

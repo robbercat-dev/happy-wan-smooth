@@ -1,10 +1,10 @@
 // The run orchestration: analyze (decode + flow + cadence) and smooth (plan + RIFE + encode +
 // output check). All heavy stages report fractions of their own stage; the overall bar lives in
 // progress.js.
-import { analyzeClip, applyTiming } from './analysis/analyze.js';
+import { analysisSize, analyzeClip, applyTiming } from './analysis/analyze.js';
 import { outputCheck } from './analysis/check.js';
 import { makePlan } from './analysis/plan.js';
-import { DUP_THR, FIX_AREA_MAX } from './constants.js';
+import { DUP_THR, FIX_AREA_MAX, MAX_ANALYSIS_BYTES } from './constants.js';
 import { decodeAnalysisPass, openClip, pairDiffs } from './decode.js';
 import { FlowPool, defaultFlowPoolSize } from './flow.js';
 import { renderClip } from './render.js';
@@ -13,14 +13,19 @@ import { RifeClient } from './rife.js';
 let flowPool = null;
 let rife = null;
 
+/** The flow worker pool; a pool with a crashed or never-started worker is replaced. */
 export function getFlowPool() {
+  if (flowPool?.broken) {
+    flowPool.terminate();
+    flowPool = null;
+  }
   if (!flowPool) flowPool = new FlowPool(defaultFlowPoolSize());
   return flowPool;
 }
 
-/** The RIFE worker for the chosen engine; switching engines starts a fresh worker. */
+/** The RIFE worker for the chosen engine; switching engines, or a broken worker, starts a fresh one. */
 export function getRife(prefer = 'gpu') {
-  if (rife && rife.prefer !== prefer) {
+  if (rife && (rife.prefer !== prefer || rife.broken)) {
     rife.terminate();
     rife = null;
   }
@@ -28,11 +33,32 @@ export function getRife(prefer = 'gpu') {
   return rife;
 }
 
+/** Stops every worker (pending requests reject at once); they are recreated on next use. Also used by Cancel. */
 export function disposeWorkers() {
   flowPool?.terminate();
   rife?.terminate();
   flowPool = null;
   rife = null;
+}
+
+/** m:ss */
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Refuse clips whose analysis would not fit in a browser tab's memory (see MAX_ANALYSIS_BYTES). */
+export function checkLength(info) {
+  const { aw, ah } = analysisSize(info.w, info.h);
+  const frameBytes = aw * ah;
+  if (!info.frames || info.frames * frameBytes <= MAX_ANALYSIS_BYTES) return;
+  const fps = info.fps || 24;
+  const err = new Error(
+    `This video is too long for the browser version (${clock(info.frames / fps)}). Cut it into parts of ` +
+      `${clock(MAX_ANALYSIS_BYTES / frameBytes / fps)} or less, or use the Python version, which has no length limit.`,
+  );
+  err.code = 'too-long';
+  throw err;
 }
 
 /** Decode at 360 px + per-pair diff/correlation. `report(fraction, done, total)`. */
@@ -56,6 +82,7 @@ export async function analyzeFile(file, { progress, isCancelled = () => false, c
   progress?.setStage('analysis', 'decoding');
   // The page probes the file first for its card, so reuse that open clip when it hands one over.
   const clip = preOpened || (await openClip(file));
+  checkLength(clip.info);
   const pass = await decodeForAnalysis(
     clip,
     (f, done, total) => progress?.update(0.4 * f, { framesDone: done, framesTotal: total, detail: 'decoding' }),

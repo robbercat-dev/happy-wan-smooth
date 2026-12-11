@@ -3,6 +3,10 @@
 // is the slowest part in the browser).
 import { OPENCV_URL } from './constants.js';
 
+// Only there so a crashed or stuck worker becomes an error instead of an endless wait.
+const INIT_TIMEOUT_MS = 5 * 60_000; // OpenCV.js download (~10 MB) + compile
+const JOB_TIMEOUT_MS = 2 * 60_000; // one frame pair
+
 class FlowWorker {
   constructor(name) {
     const url = new URL('./flow-worker.js', import.meta.url);
@@ -11,12 +15,20 @@ class FlowWorker {
     this.nextId = 1;
     this.pending = new Map();
     this.worker.onmessage = (ev) => this.#onMessage(ev.data);
-    this.worker.onerror = (ev) => this.#failAll(new Error(`flow worker error: ${ev.message || 'unknown'}`));
+    this.worker.onerror = (ev) => this.#fail(new Error(`flow worker error: ${ev.message || 'unknown'}`));
+    this.worker.onmessageerror = () => this.#fail(new Error('flow worker sent an unreadable message'));
     this.ready = null;
+    /** true once the worker crashed, timed out, failed to start or was terminated */
+    this.broken = false;
   }
 
   init() {
-    if (!this.ready) this.ready = this.#request({ type: 'init' });
+    if (!this.ready) {
+      this.ready = this.#request({ type: 'init' }, [], INIT_TIMEOUT_MS).catch((err) => {
+        this.broken = true; // e.g. OpenCV failed to load once: the pool is rebuilt on the next run
+        throw err;
+      });
+    }
     return this.ready;
   }
 
@@ -24,33 +36,49 @@ class FlowWorker {
   stats(aGray, bGray, w, h) {
     const a = aGray.slice().buffer;
     const b = bGray.slice().buffer;
-    return this.init().then(() => this.#request({ type: 'stats', a, b, w, h }, [a, b]));
+    return this.init().then(() => this.#request({ type: 'stats', a, b, w, h }, [a, b], JOB_TIMEOUT_MS));
   }
 
   project(startGray, periodGray, offsetGrays, w, h) {
     const bufs = [startGray, periodGray, ...offsetGrays].map((g) => g.slice().buffer);
-    return this.init().then(() => this.#request({ type: 'project', bufs, w, h }, bufs));
+    return this.init().then(() => this.#request({ type: 'project', bufs, w, h }, bufs, JOB_TIMEOUT_MS));
   }
 
   fixMask(aGray, bGray, w, h) {
     const a = aGray.slice().buffer;
     const b = bGray.slice().buffer;
-    return this.init().then(() => this.#request({ type: 'fixmask', a, b, w, h }, [a, b]));
+    return this.init().then(() => this.#request({ type: 'fixmask', a, b, w, h }, [a, b], JOB_TIMEOUT_MS));
   }
 
   terminate() {
-    this.worker.terminate();
-    this.#failAll(new Error('flow worker terminated'));
+    this.#fail(new Error('flow worker terminated'));
   }
 
-  #request(msg, transfer = []) {
+  #fail(err) {
+    this.broken = true;
+    this.worker.terminate();
+    this.#failAll(err);
+  }
+
+  #request(msg, transfer = [], timeoutMs = 0) {
+    if (this.broken) return Promise.reject(new Error('The motion analysis engine is not running; please try again.'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      let timer = 0;
+      const settle = (fn) => (value) => {
+        clearTimeout(timer);
+        fn(value);
+      };
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
+      if (timeoutMs) {
+        timer = setTimeout(() => this.#fail(new Error(
+          `The motion analysis engine stopped responding (no answer in ${Math.round(timeoutMs / 60_000)} min). Please try again.`)), timeoutMs);
+      }
       try {
         this.worker.postMessage({ ...msg, id }, transfer);
       } catch (err) {
         this.pending.delete(id);
+        clearTimeout(timer);
         reject(err);
       }
     });
@@ -79,6 +107,11 @@ export class FlowPool {
 
   init() {
     return Promise.all(this.workers.map((w) => w.init()));
+  }
+
+  /** Any worker crashed / failed to start: the caller should build a new pool. */
+  get broken() {
+    return this.workers.some((w) => w.broken);
   }
 
   async stats(aGray, bGray, w, h) {

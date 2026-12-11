@@ -99,6 +99,9 @@ def run(cmd, **kw):
 
 
 # ---------------------------------------------------------------- RIFE binary
+RIFE_EXE = "rife-ncnn-vulkan.exe" if os.name == "nt" else "rife-ncnn-vulkan"
+
+
 def ensure_rife(rife_dir):
     cands = [rife_dir, os.environ.get("RIFE_NCNN_DIR")]
     osname = {"Darwin": "macos", "Linux": "ubuntu"}.get(platform.system())
@@ -106,7 +109,7 @@ def ensure_rife(rife_dir):
     cache = os.path.abspath(os.environ.get("WAN_SMOOTH_CACHE") or os.path.expanduser("~/.cache/wan_smooth"))
     cands.append(os.path.join(cache, folder))
     for d in cands:
-        if d and os.path.isfile(os.path.join(d, "rife-ncnn-vulkan")) and os.path.isdir(os.path.join(d, "rife-v4.6")):
+        if d and os.path.isfile(os.path.join(d, RIFE_EXE)) and os.path.isdir(os.path.join(d, "rife-v4.6")):
             return os.path.abspath(d)
     if rife_dir:
         sys.exit(f"rife-ncnn-vulkan or rife-v4.6/ not found in {rife_dir}")
@@ -392,7 +395,7 @@ def apply_local_fix(plan, gray, flow):
 # ---------------------------------------------------------------- render
 def render(plan, fdir, odir, rife, jobs, masks=None, cpu=False):
     os.makedirs(odir, exist_ok=True)
-    binp, model = os.path.join(rife, "rife-ncnn-vulkan"), os.path.join(rife, "rife-v4.6")
+    binp, model = os.path.join(rife, RIFE_EXE), os.path.join(rife, "rife-v4.6")
     masks = masks or {}
 
     def do(k):

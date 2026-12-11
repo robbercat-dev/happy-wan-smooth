@@ -4,11 +4,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { crc32, makeZip, uniqueNames } from '../src/zip.js';
+import { crc32, makeZip, safeName, uniqueNames } from '../src/zip.js';
 
 test('crc32 matches the standard check value', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
   assert.equal(crc32(new Uint8Array(0)), 0);
+});
+
+test('safeName keeps entries inside the extraction folder', () => {
+  assert.equal(safeName('clip-smooth.mp4'), 'clip-smooth.mp4');
+  assert.equal(safeName('貓 cat (1)-smooth.mp4'), '貓 cat (1)-smooth.mp4');
+  assert.equal(safeName('..\\..\\evil-smooth.mp4'), '_._evil-smooth.mp4');
+  assert.equal(safeName('../../evil-smooth.mp4'), '_._evil-smooth.mp4');
+  assert.equal(safeName('a:b*c?.mp4'), 'a_b_c_.mp4');
+  assert.equal(safeName('.hidden.mp4'), 'hidden.mp4');
+  assert.equal(safeName('...'), 'video.mp4');
+  for (const bad of ['..\\x', '../x', 'a/b', 'C:\\x']) assert.ok(!/[\\/]|\.\./.test(safeName(bad)), bad);
 });
 
 test('uniqueNames numbers repeats before the extension', () => {

@@ -19,6 +19,19 @@ export function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * A plain file name, safe to extract anywhere: no folders (`/` or `\\`), no `..`, no characters Windows
+ * refuses, no leading dots or spaces. Falls back to 'video.mp4'.
+ */
+export function safeName(name) {
+  const clean = String(name)
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.\s]+/, '')
+    .trim();
+  return clean || 'video.mp4';
+}
+
 /** Make every name unique inside the archive: a.mp4, a (2).mp4, ... */
 export function uniqueNames(names) {
   const seen = new Map();
@@ -40,7 +53,7 @@ export async function makeZip(files, when = new Date()) {
   const enc = new TextEncoder();
   const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
   const date = ((Math.max(1980, when.getFullYear()) - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
-  const names = uniqueNames(files.map((f) => f.name));
+  const names = uniqueNames(files.map((f) => safeName(f.name)));
   const parts = [];
   const central = [];
   let offset = 0;
